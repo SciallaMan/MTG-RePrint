@@ -5,13 +5,14 @@ import {
   TWO_FACED_LAYOUTS,
 } from './config.ts';
 import type { FoundImages, Gatherer } from './gatherer.ts';
-import { gathererLinkId, parseGathererLinkId } from './links.ts';
-import type { GathererLink } from './links.ts';
+import { gathererLinkId, imageLinkName, parseGathererLinkId, parseImageLinkId, parseScryfallLinkId } from './links.ts';
+import type { GathererLink, ScryfallLink } from './links.ts';
 import { isNamed } from './scryfall.ts';
 import type { Scryfall, ScryfallCard } from './scryfall.ts';
 import type { ScryfallImages } from './scryfallimages.ts';
 import { scryfallSetCode } from './setcodes.ts';
 import type { PrintOption } from './types.ts';
+import type { WebImages } from './webimages.ts';
 
 export interface Diag {
   /** Ids of the prints found on Scryfall in the preferred language. */
@@ -50,11 +51,13 @@ export class Resolver {
   private readonly scryfall: Scryfall;
   private readonly gatherer: Gatherer;
   private readonly scryfallImages: ScryfallImages;
+  private readonly webImages: WebImages;
 
-  constructor(scryfall: Scryfall, gatherer: Gatherer, scryfallImages: ScryfallImages) {
+  constructor(scryfall: Scryfall, gatherer: Gatherer, scryfallImages: ScryfallImages, webImages: WebImages) {
     this.scryfall = scryfall;
     this.gatherer = gatherer;
     this.scryfallImages = scryfallImages;
+    this.webImages = webImages;
   }
 
   /**
@@ -176,10 +179,11 @@ export class Resolver {
 
   /**
    * The prints of a card that Scryfall lists in `lang` (newest first), for the card dialog, with
-   * Scryfall's scans: their ids are "scryfall:<id>" (`scryfallImageId`).
+   * Scryfall's scans: their ids are "scryfall:<id>" (`scryfallImageId`). Tokens are listed too: a
+   * token given by its Scryfall link has its other prints here.
    */
   async versions(name: string, lang: string): Promise<PrintOption[]> {
-    return Promise.all((await this.scryfall.searchPrints(name, lang)).map((card) => this.option(card)));
+    return Promise.all((await this.scryfall.searchPrints(name, lang, undefined, undefined, true)).map((card) => this.option(card)));
   }
 
   /**
@@ -226,12 +230,17 @@ export class Resolver {
   /**
    * One print chosen by the user: its Scryfall data and, if Gatherer has them, its images. A
    * translation id ("<id>:<lang>") is looked up on Gatherer in that language; a Scryfall image id
-   * ("scryfall:<id>") takes Scryfall's scans. The card keeps the id it was asked with.
+   * ("scryfall:<id>") takes Scryfall's scans, and so does a Scryfall link id ("scryfall-card:..."); an
+   * image link id ("image:<address>") is that image alone. The card keeps the id it was asked with.
    */
   async print(id: string): Promise<{ card: ScryfallCard | null; images: FoundImages | null; reasons: string[] }> {
     const link = parseGathererLinkId(id);
     if (link) return this.fromLink(link, id);
+    const scryfallLink = parseScryfallLinkId(id);
+    if (scryfallLink) return this.fromScryfallLink(scryfallLink, id);
     const reasons: string[] = [];
+    const image = parseImageLinkId(id);
+    if (image) return { card: imageCard(image, id), images: await this.webImages.imageOf(image, reasons), reasons };
     const scryfallId = parseScryfallImageId(id);
     if (scryfallId) {
       const card = await this.scryfall.byId(scryfallId);
@@ -246,6 +255,21 @@ export class Resolver {
     if (translated) return { ...translated, reasons };
     reasons.push(`${card.set.toUpperCase()}/${card.collector_number}: no ${wanted.lang.toUpperCase()} page on Gatherer`);
     return { card: { ...card, id }, images: null, reasons };
+  }
+
+  /**
+   * A print given by its Scryfall link (id from `scryfallLinkId`): its data by set and number (in
+   * the link's language, if it names one) and Scryfall's scans. Tokens, art cards and the other
+   * cards Gatherer does not have are found this way.
+   */
+  private async fromScryfallLink(link: ScryfallLink, id: string): Promise<{ card: ScryfallCard | null; images: FoundImages | null; reasons: string[] }> {
+    const reasons: string[] = [];
+    const card = await this.scryfall.bySetNumber(link.set, link.number, link.lang ?? undefined);
+    if (!card) {
+      reasons.push(`Scryfall has no card ${link.set.toUpperCase()} #${link.number}${link.lang ? ` in ${link.lang.toUpperCase()}` : ''}`);
+      return { card: null, images: null, reasons };
+    }
+    return { card: { ...card, id }, images: await this.scryfallImages.imagesOf(card, reasons), reasons };
   }
 
   /**
@@ -311,6 +335,14 @@ function linkCard(
     card_faces: undefined,
     multiverse_ids: undefined,
   };
+}
+
+/**
+ * The "card" of an image given by its address: no set, no number, no language, named after the
+ * image's file.
+ */
+function imageCard(url: string, id: string): ScryfallCard {
+  return { id, name: imageLinkName(url), lang: '', set: '', collector_number: '' };
 }
 
 /** English name from the slug of a Gatherer link, when Scryfall does not know the print ("fable-of-the" -> "Fable Of The"). */

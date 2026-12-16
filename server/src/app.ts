@@ -2,8 +2,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Cache } from './cache.ts';
 import { IMAGE_FILE } from './cache.ts';
 import { VERSION } from './config.ts';
-import { chosenPrintCard, joinReasons, resolveDeck } from './deck.ts';
-import { parseScryfallImageId } from './resolver.ts';
+import { chosenPrintCard, imageSourceOf, joinReasons, resolveDeck } from './deck.ts';
+import { parseImageLinkId, parseScryfallLinkId } from './links.ts';
 import type { Resolver } from './resolver.ts';
 import type { StaticSource } from './static.ts';
 import { contentTypeFor } from './static.ts';
@@ -41,9 +41,15 @@ const SET_CODE = /^[A-Za-z0-9]{2,6}$/;
 /**
  * A Scryfall id, "<id>:<lang>" for a translation that only Gatherer has, "scryfall:<id>" for a print
  * with Scryfall's scans (see `scryfallImageId`), or "gatherer:<SET>/<lang>/<number>[/<slug>]" for a
- * print given by its Gatherer page (see `gathererLinkId`).
+ * print given by its Gatherer page (see `gathererLinkId`). Scryfall link ids and image link ids are
+ * checked by `isPrintId`.
  */
 const PRINT_ID = new RegExp(`^(?:${UUID}(:[a-z]{2,3})?|scryfall:${UUID}|gatherer:[A-Z0-9]{1,8}/[a-z]{2}-[a-z]{2}/[\\w-]{1,20}(/[a-z0-9-]{1,150})?)$`);
+/** A print id the API accepts (see `PRINT_ID`, `scryfallLinkId`, `imageLinkId`). */
+function isPrintId(value: unknown): value is string {
+  return typeof value === 'string' && (PRINT_ID.test(value) || parseScryfallLinkId(value) !== null || parseImageLinkId(value) !== null);
+}
+
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const MAX_NAME = 200;
 
@@ -101,8 +107,8 @@ export function parseEntries(value: unknown): DeckEntry[] | string {
     if (number != null && (typeof number !== 'string' || !/^[\w-]{1,20}$/.test(number))) {
       return `entry ${i + 1}: "number" must be a collector number`;
     }
-    if (printId != null && (typeof printId !== 'string' || !PRINT_ID.test(printId))) {
-      return `entry ${i + 1}: "printId" must be a Scryfall id`;
+    if (printId != null && !isPrintId(printId)) {
+      return `entry ${i + 1}: "printId" must be a print id`;
     }
     entries.push({
       qty,
@@ -116,13 +122,13 @@ export function parseEntries(value: unknown): DeckEntry[] | string {
 }
 
 function parsePins(value: unknown): Record<string, string> | string {
-  const error = '"pins" must map card names to Scryfall ids';
+  const error = '"pins" must map card names to print ids';
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return error;
   const pairs = Object.entries(value as Record<string, unknown>);
   if (pairs.length > MAX_ENTRIES) return error;
   const pins: Record<string, string> = {};
   for (const [name, id] of pairs) {
-    if (!isCardName(name) || typeof id !== 'string' || !PRINT_ID.test(id)) return error;
+    if (!isCardName(name) || !isPrintId(id)) return error;
     pins[name.trim().toLowerCase()] = id;
   }
   return pins;
@@ -199,7 +205,7 @@ export function parsePrintsRequest(body: unknown): PrintsRequest | string {
 export function parsePrintRequest(body: unknown): PrintRequest | string {
   const b = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
   const id = b['id'];
-  if (typeof id !== 'string' || !PRINT_ID.test(id)) return '"id" must be a Scryfall id';
+  if (!isPrintId(id)) return '"id" must be a print id';
   const lang = parseLang(b['lang']);
   if (!lang) return '"lang" must be a language code such as it or en';
   return { id, lang };
@@ -327,8 +333,9 @@ export function createHandler(deps: AppDeps): (req: IncomingMessage, res: Server
     if (!card) return sendJson(res, 404, { error: 'This print does not exist on Scryfall' });
     if (!images) {
       const why = reasons.length ? `: ${joinReasons(reasons)}` : '';
-      const site = parseScryfallImageId(request.id) ? 'Scryfall' : 'Gatherer';
-      return sendJson(res, 404, { error: `${site} has no image for this print${why}` });
+      const source = imageSourceOf(request.id);
+      if (source === 'web') return sendJson(res, 404, { error: `The image could not be had${why}` });
+      return sendJson(res, 404, { error: `${source === 'scryfall' ? 'Scryfall' : 'Gatherer'} has no image for this print${why}` });
     }
     sendJson(res, 200, { card: chosenPrintCard(card, images, request.lang) });
   }

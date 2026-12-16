@@ -67,3 +67,18 @@ test('added cards go at the top, in their order; the same card again raises its 
     target: [-1, 0, 1, -1, -1],
   });
 });
+
+test('cards given by a Scryfall link or an image address are written back as that link', () => {
+  const token = { qty: 3, name: 'Insect', setCode: 'tmid', number: '9', printId: 'scryfall-card:tmid/9/insect' };
+  const image = { qty: 1, name: 'Insect token', setCode: null, number: null, printId: 'image:https://example.com/insect_token.png' };
+  assert.equal(toDecklist([token, image]), '3 https://scryfall.com/card/tmid/9/insect\n1 https://example.com/insect_token.png');
+  assert.equal(removeLine('2x https://example.com/insect_token.png\n1 Ponder', image), '1 Ponder');
+});
+
+test('two images with the same file name are two cards; the same address raises the quantity', () => {
+  const a = { qty: 1, name: 'Token', setCode: null, number: null, printId: 'image:https://a.example/token.png' };
+  const b = { qty: 1, name: 'Token', setCode: null, number: null, printId: 'image:https://b.example/token.png' };
+  assert.deepEqual(addEntries([a], [b]).target, [0]);
+  assert.deepEqual(addEntries([a], [{ ...a, qty: 2 }]).entries, [{ ...a, qty: 3 }]);
+  assert.deepEqual(addEntries([{ ...a, printId: null }], [a]).target, [0], 'a card named Token is not that image');
+});

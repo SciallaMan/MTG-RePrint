@@ -1,9 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { GITHUB_DELAY_MS, SCRYFALL_IMAGES_DELAY_MS } from './config.ts';
+import { GITHUB_DELAY_MS, SCRYFALL_IMAGES_DELAY_MS, WEB_IMAGES_DELAY_MS } from './config.ts';
 import type { Delays } from './config.ts';
 
-/** 'scryfall' is its API, 'scryfall-images' the host of its scans (cards.scryfall.io). */
-export type HostKind = 'scryfall' | 'scryfall-images' | 'gatherer' | 'github';
+/**
+ * 'scryfall' is its API, 'scryfall-images' the host of its scans (cards.scryfall.io), 'web' every
+ * site of an image given by its address (one queue for all of them).
+ */
+export type HostKind = 'scryfall' | 'scryfall-images' | 'gatherer' | 'github' | 'web';
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
 export class HttpError extends Error {
@@ -30,6 +33,8 @@ export interface GetOptions {
   attempts?: number;
   /** Extra request headers. */
   headers?: Record<string, string>;
+  /** 'manual': a redirect is given back as it is, for the caller to check where it goes. */
+  redirect?: 'follow' | 'manual';
 }
 
 const realSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -78,6 +83,7 @@ export class Http {
   private delayFor(kind: HostKind): number {
     if (kind === 'github') return GITHUB_DELAY_MS;
     if (kind === 'scryfall-images') return SCRYFALL_IMAGES_DELAY_MS;
+    if (kind === 'web') return WEB_IMAGES_DELAY_MS;
     return kind === 'scryfall' ? this.opts.delays.scryfallMs : this.opts.delays.gathererMs;
   }
 
@@ -136,6 +142,7 @@ export class Http {
             ...options.headers,
           },
           signal: AbortSignal.timeout(timeoutMs),
+          ...(options.redirect ? { redirect: options.redirect } : {}),
         }),
       );
       if (res.status !== 429) return res;

@@ -58,6 +58,13 @@ export const DEFAULT_DELAYS: Delays = { scryfallMs: 600, gathererMs: 250 };
  * courtesy; there is one download per face of a version picked from Scryfall's list).
  */
 export const SCRYFALL_IMAGES_DELAY_MS = 100;
+/**
+ * Pause between two downloads of images given by their address (any site: they share one queue,
+ * so no site ever gets more than one request a second from the app).
+ */
+export const WEB_IMAGES_DELAY_MS = 1000;
+/** Largest image accepted from an address on the web. */
+export const MAX_WEB_IMAGE_BYTES = 20_000_000;
 
 /** Latest release of the app on GitHub (the "new version" notice). */
 export const RELEASES_REPO = 'SciallaMan/MTG-RePrint';

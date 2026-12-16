@@ -122,12 +122,14 @@ export class Scryfall {
 
   /**
    * Prints with the given name in the given language (and set/number if given): regular
-   * prints before promos and, among equals, the most recent first.
+   * prints before promos and, among equals, the most recent first. With `extras`, also tokens,
+   * emblems and the like (Scryfall leaves them out otherwise), but not art series cards.
    */
-  async searchPrints(name: string, lang: string, setCode?: string, number?: string): Promise<ScryfallCard[]> {
+  async searchPrints(name: string, lang: string, setCode?: string, number?: string, extras = false): Promise<ScryfallCard[]> {
     let q = `!"${name.replace(/"/g, '')}" lang:${lang} game:paper`;
     if (setCode) q += ` set:${setCode}`;
     if (number) q += ` cn:"${number.replace(/"/g, '')}"`;
+    if (extras) q += ' include:extras -layout:art_series';
     const list = await this.getJson<ScryfallList>('/cards/search', {
       q,
       unique: 'prints',

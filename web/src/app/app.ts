@@ -33,8 +33,8 @@ interface Row {
   versionError?: string;
 }
 
-/** Where a list of versions, and the images of its versions, come from. */
-type Source = ImageSource;
+/** Where a list of versions, and the images of its versions, come from (an image from the web has no versions). */
+type Source = Exclude<ImageSource, 'web'>;
 const SOURCES: readonly Source[] = ['gatherer', 'scryfall'];
 const SOURCE_NAME: Record<Source, string> = { gatherer: 'Gatherer', scryfall: 'Scryfall' };
 
@@ -112,6 +112,20 @@ export function cardNameOf(line: string): string {
     .replace(/^\d+x?\s+/i, '')
     .replace(/\s+(\(|\[|#).*$/, '')
     .trim();
+}
+
+/** The site of an address ("www.example.com" -> "example.com"), or the address itself when it is not one. */
+export function siteOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
+}
+
+/** True for a card printed from an image given by its address: it has no versions, set or language. */
+export function isWebImage(card: ResolvedCard | undefined): boolean {
+  return card?.imageSource === 'web';
 }
 
 /** The versions of a row's lists, each changed by `change`. */
@@ -253,6 +267,16 @@ export class App {
     const name = cardNameOf(this.addText());
     return name ? `https://gatherer.wizards.com/search?searchTerm=${encodeURIComponent(name)}` : 'https://gatherer.wizards.com/';
   });
+  /**
+   * "Search on Scryfall" next to it, for tokens and the other cards Gatherer does not have: every
+   * print of the name typed there (tokens included), else Scryfall itself.
+   */
+  protected readonly scryfallSearchUrl = computed(() => {
+    const name = cardNameOf(this.addText());
+    return name ? `https://scryfall.com/search?q=${encodeURIComponent(`!"${name}" include:extras`)}&unique=prints` : 'https://scryfall.com/';
+  });
+  protected readonly isWebImage = isWebImage;
+  protected readonly siteOf = siteOf;
 
   protected readonly sets = computed(() =>
     this.setsText()
@@ -562,7 +586,7 @@ export class App {
     this.dialogRow.set(index);
     const dialog = this.cardDialog().nativeElement;
     if (!dialog.open) dialog.showModal();
-    this.loadVersions(index, this.resolvedLang);
+    if (!isWebImage(row.card)) this.loadVersions(index, this.resolvedLang);
   }
 
   /** Another language chosen in the card dialog: its versions are shown (and loaded the first time). */
@@ -570,7 +594,7 @@ export class App {
     const index = this.dialogRow();
     this.stopPreview();
     this.dialogLang.set(lang);
-    if (index !== null) this.loadVersions(index, lang);
+    if (index !== null && !isWebImage(this.rows()[index]?.card)) this.loadVersions(index, lang);
   }
 
   protected closeCard(): void {
@@ -612,8 +636,9 @@ export class App {
     }
     const card = row.card;
     if (!card) return '';
+    if (isWebImage(card)) return `Image from ${siteOf(card.scryfallUrl)}`;
     const lang = languageOf(card.lang)?.name ?? card.lang.toUpperCase();
-    return `${card.setCode.toUpperCase()} #${card.collectorNumber} · ${lang} · image from ${SOURCE_NAME[card.imageSource]}`;
+    return `${card.setCode.toUpperCase()} #${card.collectorNumber} · ${lang} · image from ${card.imageSource === 'scryfall' ? 'Scryfall' : 'Gatherer'}`;
   }
 
   /**

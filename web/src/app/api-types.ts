@@ -8,7 +8,9 @@ export interface DeckEntry {
   /**
    * Id of a print chosen by hand (see `ResolvedCard.scryfallId`): used as is while its images can still be had.
    * For a card given by its Gatherer link it is "gatherer:<SET>/<lang>/<number>[/<slug>]", the page to read;
-   * for a version picked from Scryfall's list "scryfall:<id>" (Scryfall's scans).
+   * for a version picked from Scryfall's list "scryfall:<id>" (Scryfall's scans); for a card given by
+   * its Scryfall link "scryfall-card:<set>/<number>[/<lang>][/<slug>]" (Scryfall's scans); for an
+   * image given by its address "image:<address>".
    */
   printId?: string | null;
 }
@@ -35,7 +37,8 @@ export interface ResolvedCard {
    * Gatherer has (the Scryfall id of the English print and the language of the Gatherer page);
    * "gatherer:<SET>/<lang>/<number>[/<slug>]" for a card given by the link of its Gatherer page or
    * picked from Gatherer's list; "scryfall:<id>" for a version picked from Scryfall's list, printed
-   * with Scryfall's scan.
+   * with Scryfall's scan; "scryfall-card:..." for a card given by its Scryfall link (Scryfall's scan);
+   * "image:<address>" for an image given by its address (no set, number or language).
    */
   scryfallId: string;
   /** English name (Scryfall). */
@@ -53,7 +56,10 @@ export interface ResolvedCard {
   requestedSetFound: boolean;
   /** File names served by GET /api/images/<file>: one per face. */
   images: string[];
-  /** Whose images these are: Gatherer's, or Scryfall's scans (a version picked from Scryfall's list). */
+  /**
+   * Whose images these are: Gatherer's, Scryfall's scans (a version picked from Scryfall's list, a
+   * Scryfall link) or an image on the web given by its address.
+   */
   imageSource: ImageSource;
   /** Where the images come from, for diagnostics. */
   source: string;
@@ -65,12 +71,12 @@ export interface ResolvedCard {
   gathererOnly: boolean;
   /** Page of the print on Gatherer, when its language is one Gatherer has. */
   gathererUrl: string | null;
-  /** Page of the print on Scryfall. */
+  /** Page of the print on Scryfall; for an image given by its address, that address. */
   scryfallUrl: string;
 }
 
 /** Where the images of a card come from. */
-export type ImageSource = 'gatherer' | 'scryfall';
+export type ImageSource = 'gatherer' | 'scryfall' | 'web';
 
 /**
  * POST /api/prints: the prints of a card that Scryfall lists in `lang`, with Scryfall's scans (ids

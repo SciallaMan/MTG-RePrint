@@ -3,21 +3,39 @@ import { parseDecklist } from './decklist.ts';
 import { explain, parseScryfallImageId, parseTranslationId } from './resolver.ts';
 import type { FoundImages } from './gatherer.ts';
 import { gathererLink } from './gatherer.ts';
-import { gathererLinkUrl, parseGathererLink, parseGathererLinkId } from './links.ts';
+import {
+  gathererLinkUrl,
+  isLinkName,
+  parseGathererLink,
+  parseGathererLinkId,
+  parseImageLinkId,
+  parseScryfallLink,
+  parseScryfallLinkId,
+} from './links.ts';
 import type { Resolver } from './resolver.ts';
 import { printedName, scryfallUrl } from './scryfall.ts';
 import type { ScryfallCard } from './scryfall.ts';
-import type { DeckEntry, ResolveEvent, ResolveRequest, ResolvedCard } from './types.ts';
+import type { DeckEntry, ImageSource, ResolveEvent, ResolveRequest, ResolvedCard } from './types.ts';
 
 export const INCOMPLETE_NOTE = 'back face not available on Gatherer: only the front is printed';
 export const PIN_LOST_NOTE = 'the version chosen by hand has no image any more: another print was used';
 
-/** The card sent to the browser, from a Scryfall print and its images (Gatherer's, or Scryfall's scans). */
+/** Whose images a print id stands for: Scryfall's scans, an image on the web, else Gatherer's. */
+export function imageSourceOf(id: string): ImageSource {
+  if (parseScryfallImageId(id) || parseScryfallLinkId(id)) return 'scryfall';
+  return parseImageLinkId(id) ? 'web' : 'gatherer';
+}
+
+/**
+ * The card sent to the browser, from a Scryfall print and its images (Gatherer's, Scryfall's scans,
+ * or an image on the web, whose "card" has only a name).
+ */
 export function toResolvedCard(
   card: ScryfallCard,
   images: FoundImages,
   extra: { requestedLang: string; requested: string | null; requestedSetFound: boolean; langNote: string | null },
 ): ResolvedCard {
+  const image = parseImageLinkId(card.id);
   return {
     scryfallId: card.id,
     name: card.name,
@@ -29,13 +47,13 @@ export function toResolvedCard(
     requested: extra.requested,
     requestedSetFound: extra.requestedSetFound,
     images: images.files,
-    imageSource: parseScryfallImageId(card.id) ? 'scryfall' : 'gatherer',
+    imageSource: imageSourceOf(card.id),
     source: images.source,
     note: [extra.langNote, images.incomplete ? INCOMPLETE_NOTE : null].filter(Boolean).join('; ') || null,
     incomplete: images.incomplete,
     gathererOnly: parseTranslationId(card.id) !== null,
-    gathererUrl: linkUrl(card.id) ?? gathererLink(card),
-    scryfallUrl: scryfallUrl(card),
+    gathererUrl: image || parseScryfallLinkId(card.id) ? null : (linkUrl(card.id) ?? gathererLink(card)),
+    scryfallUrl: image ?? scryfallUrl(card),
   };
 }
 
@@ -49,17 +67,28 @@ export function joinReasons(reasons: readonly string[]): string {
   return [...new Set(reasons)].join('; ');
 }
 
+/** Why a card given by a link (Gatherer, Scryfall or an image) could not be had. */
+function linkFailure(entry: DeckEntry, reasons: readonly string[]): string {
+  const why = joinReasons(reasons);
+  if (parseImageLinkId(entry.printId ?? '')) return `Image: ${why || 'it could not be downloaded'}`;
+  if (parseScryfallLink(entry.name)) return `Scryfall link: ${why || 'no card on this Scryfall page'}`;
+  return `Gatherer link: ${why || 'no card on this Gatherer page'}`;
+}
+
 function linkUrl(id: string): string | null {
   const link = parseGathererLinkId(id);
   return link ? gathererLinkUrl(link) : null;
 }
 
 /**
- * A line that was a Gatherer link gets the card's name, set and number (the link stays its
- * `printId`), so the list shows and saves it like the others. Unchanged if the link gives nothing.
+ * A line that was a Gatherer or Scryfall link gets the card's name, set and number (the link stays
+ * its `printId`), so the list shows and saves it like the others. Unchanged if the link gives nothing.
  */
 async function nameLinkEntry(print: (id: string) => ReturnType<Resolver['print']>, entry: DeckEntry): Promise<DeckEntry> {
-  if (!entry.printId || !parseGathererLinkId(entry.printId) || !parseGathererLink(entry.name)) return entry;
+  if (!entry.printId) return entry;
+  const gatherer = parseGathererLinkId(entry.printId) && parseGathererLink(entry.name);
+  const scryfall = parseScryfallLinkId(entry.printId) && parseScryfallLink(entry.name);
+  if (!gatherer && !scryfall) return entry;
   try {
     const { card, images } = await print(entry.printId);
     if (!card || !images) return entry;
@@ -77,10 +106,10 @@ export async function resolveDeck(
   signal?: AbortSignal,
 ): Promise<void> {
   const pins = request.pins ?? {};
-  // the prints of the Gatherer links are looked up once, to name their lines and to show them
+  // the prints of the links are looked up once, to name their lines and to show them
   const links = new Map<string, ReturnType<Resolver['print']>>();
   const print = (id: string): ReturnType<Resolver['print']> => {
-    if (!parseGathererLinkId(id)) return resolver.print(id);
+    if (!parseGathererLinkId(id) && !parseScryfallLinkId(id)) return resolver.print(id);
     const known = links.get(id) ?? resolver.print(id);
     links.set(id, known);
     return known;
@@ -113,11 +142,10 @@ export async function resolveDeck(
           emit({ type: 'card', index, status: 'ok', card });
           continue;
         }
-        if (parseGathererLink(entry.name)) {
-          // a Gatherer link that gives no card: there is no name to look for instead
+        if (isLinkName(entry.name) || parseImageLinkId(entry.printId)) {
+          // a link that gives no card, or an image: there is no card name to look for instead
           failed++;
-          const why = joinReasons(pinned.reasons) || 'no card on this Gatherer page';
-          emit({ type: 'card', index, status: 'not_found', message: `Gatherer link: ${why}` });
+          emit({ type: 'card', index, status: 'not_found', message: linkFailure(entry, pinned.reasons) });
           continue;
         }
         pinLost = true;

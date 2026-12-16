@@ -74,6 +74,8 @@ A card that was not found has a **Try again** link, and the summary a **Retry th
 
 When the app does not find a card that you can see on Gatherer, paste the address of its Gatherer page instead, with a quantity before it if you like: `2 https://gatherer.wizards.com/M3C/it-it/6/cayth-famed-mechanist`. The image comes from that very page, the card data from Scryfall when it has that print. The card is marked "Version chosen by hand", is saved that way in a list, and stays a link in the decklist text. A link works in the decklist box too.
 
+For **tokens** and other cards Gatherer does not have, paste their page on Scryfall in the same way: `3 https://scryfall.com/card/tmid/9/insect`. They are printed with Scryfall's image, and their card window lists the other prints with that name, tokens included. **Scryfall ↗**, next to **Search on Gatherer**, searches Scryfall for the card typed in **Add a card**. For anything else, such as a custom token found online, paste the address of the **image** itself (right-click it, "Copy image address"): a PNG, JPEG or WebP image of at most 20 MB, printed as it is, stretched to the card size. It is named after its file and downloaded once. Addresses of your own computer or local network are refused.
+
 ## Saved lists
 
 Below the cards, give the list a name and press **Save as list**. A saved list remembers the cards, their quantities and the versions you picked by hand in the versions panel (marked "Version chosen by hand"); the other cards are looked up again when you open it, with the language and sets of the moment, so they pick up new prints.

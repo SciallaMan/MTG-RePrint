@@ -4,17 +4,27 @@ import type { DeckEntry } from './api-types';
 /** Copies of one card in a list (the server refuses more). */
 export const MAX_QTY = 99;
 
-/** The page of a print given by its Gatherer link (id "gatherer:SET/lang/number/slug"), or null. */
-export function gathererLinkOf(printId: string | null | undefined): string | null {
-  return printId?.startsWith('gatherer:') ? `https://gatherer.wizards.com/${printId.slice('gatherer:'.length)}` : null;
+/**
+ * The link a print was given by, or null: its Gatherer page (id "gatherer:SET/lang/number/slug"),
+ * its Scryfall page (id "scryfall-card:set/number[/lang][/slug]") or the address of its image (id
+ * "image:<address>").
+ */
+export function linkOf(printId: string | null | undefined): string | null {
+  if (!printId) return null;
+  if (printId.startsWith('gatherer:')) return `https://gatherer.wizards.com/${printId.slice('gatherer:'.length)}`;
+  if (printId.startsWith('scryfall-card:')) return `https://scryfall.com/card/${printId.slice('scryfall-card:'.length)}`;
+  return printId.startsWith('image:') ? printId.slice('image:'.length) : null;
 }
 
+/** True for an image given by its address: its name only comes from its file. */
+const isImage = (e: DeckEntry): boolean => !!e.printId?.startsWith('image:');
+
 /**
- * The decklist line of a card ("2 Fable of the Mirror-Breaker (NEO) 141"); a card given by its
- * Gatherer link is written as that link, so it is found the same way again.
+ * The decklist line of a card ("2 Fable of the Mirror-Breaker (NEO) 141"); a card given by a link
+ * (Gatherer, Scryfall, an image) is written as that link, so it is found the same way again.
  */
 export function lineOf(e: DeckEntry): string {
-  const link = gathererLinkOf(e.printId);
+  const link = linkOf(e.printId);
   if (link) return `${e.qty} ${link}`;
   const where = e.setCode
     ? ` (${e.setCode.toUpperCase()})${e.number ? ` ${e.number}` : ''}`
@@ -91,8 +101,12 @@ export function pinsOf(entries: readonly DeckEntry[]): Record<string, string> {
   return pins;
 }
 
-/** Same card, same set and same number (the name ignoring case): adding it again raises the quantity. */
+/**
+ * Same card, same set and same number (the name ignoring case): adding it again raises the quantity.
+ * Images given by their address are the same only with the same address.
+ */
 function sameCard(a: DeckEntry, b: DeckEntry): boolean {
+  if (isImage(a) || isImage(b)) return a.printId === b.printId;
   return (
     a.name.toLowerCase() === b.name.toLowerCase() &&
     (a.setCode ?? '').toLowerCase() === (b.setCode ?? '').toLowerCase() &&

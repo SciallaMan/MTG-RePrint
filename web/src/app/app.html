@@ -131,11 +131,15 @@
             <h2 id="add-card-title">Add a card</h2>
             <span class="tool-help">
               <a [href]="gathererSearchUrl()" target="_blank" rel="noopener noreferrer">Search on Gatherer ↗</a>
-              <span class="info" tabindex="0" aria-label="How to add a card from Gatherer" aria-describedby="gatherer-help">
+              <span aria-hidden="true">·</span>
+              <a [href]="scryfallSearchUrl()" target="_blank" rel="noopener noreferrer">Scryfall ↗</a>
+              <span class="info" tabindex="0" aria-label="How to add a card from a link" aria-describedby="gatherer-help">
                 <svg class="info-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" /><path d="M8 7v4.5M8 4.6v.1" /></svg>
                 <span class="info-tip" role="tooltip" id="gatherer-help">
                   Open the page of the exact print you want on Gatherer (the edition, and the language from the menu on
                   the page), copy its address from the browser's address bar and paste it here. That very image is used.
+                  Tokens and other cards Gatherer does not have: paste their page on Scryfall instead. Any other image
+                  (PNG, JPEG or WebP): right-click it, "Copy image address", and paste that; it is printed as it is.
                 </span>
               </span>
             </span>
@@ -144,9 +148,9 @@
             <input
               type="text"
               spellcheck="false"
-              placeholder="2 Counterspell (MH2) 267, or a Gatherer link"
-              title="A decklist line, or the address of the card's page on Gatherer (gatherer.wizards.com/SET/language/number/name), with a quantity before it if you like"
-              aria-label="Card or Gatherer link to add"
+              placeholder="2 Counterspell (MH2) 267, a Gatherer or Scryfall link, or an image address"
+              title="A decklist line, the address of the card's page on Gatherer (gatherer.wizards.com/SET/language/number/name) or on Scryfall (scryfall.com/card/set/number/name), or the address of an image, with a quantity before it if you like"
+              aria-label="Card, card link or image address to add"
               [value]="addText()"
               (input)="addText.set(value($event))"
               (keydown.enter)="addCard()"
@@ -218,21 +222,29 @@
                 <a class="name" [href]="url" target="_blank" rel="noopener noreferrer" title="Open on Gatherer">{{
                   row.card.printedName
                 }}</a>
+              } @else if (row.card && row.card.imageSource !== 'gatherer') {
+                <a class="name" [href]="row.card.scryfallUrl" target="_blank" rel="noopener noreferrer" [title]="isWebImage(row.card) ? 'Open the image' : 'Open on Scryfall'">{{
+                  row.card.printedName
+                }}</a>
               } @else {
                 <strong class="name">{{ row.card?.printedName ?? row.entry.name }}</strong>
               }
               @if (row.card; as card) {
-                <span class="sub">
-                  {{ card.setCode.toUpperCase() }} #{{ card.collectorNumber }} · {{ card.lang.toUpperCase() }} ·
-                  <button type="button" class="link versions-link" [disabled]="row.switching" (click)="openCard(rowIndex)">Versions</button>
-                </span>
+                @if (isWebImage(card)) {
+                  <span class="sub">Image from {{ siteOf(card.scryfallUrl) }}</span>
+                } @else {
+                  <span class="sub">
+                    {{ card.setCode.toUpperCase() }} #{{ card.collectorNumber }} · {{ card.lang.toUpperCase() }} ·
+                    <button type="button" class="link versions-link" [disabled]="row.switching" (click)="openCard(rowIndex)">Versions</button>
+                  </span>
+                }
                 @if (card.gathererOnly) {
                   <span
                     class="only-gatherer"
                     title="Scryfall does not list this print in this language: its name and image come from the Gatherer page"
                   ><svg class="info-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" /><path d="M8 7v4.5M8 4.6v.1" /></svg>Not on Scryfall</span>
                 }
-                @if (isPinned(row)) {
+                @if (isPinned(row) && !isWebImage(card)) {
                   <span class="pinned">Version chosen by hand{{ card.imageSource === 'scryfall' ? ' · image from Scryfall' : '' }}</span>
                 }
                 @if (card.requested && !card.requestedSetFound) {
@@ -274,17 +286,23 @@
         <div class="stage-head">
           @if (row.card?.gathererUrl; as url) {
             <a class="name" [href]="url" target="_blank" rel="noopener noreferrer" title="Open on Gatherer">{{ row.card.printedName }}</a>
+          } @else if (row.card && row.card.imageSource !== 'gatherer') {
+            <a class="name" [href]="row.card.scryfallUrl" target="_blank" rel="noopener noreferrer" [title]="isWebImage(row.card) ? 'Open the image' : 'Open on Scryfall'">{{
+              row.card.printedName
+            }}</a>
           } @else {
             <strong class="name">{{ row.card?.printedName ?? row.entry.name }}</strong>
           }
-          <label class="lang-pick">
-            <span>Versions in</span>
-            <select [value]="dialogLang()" (change)="changeDialogLang(value($event))">
-              @for (language of languages; track language.code) {
-                <option [value]="language.code">{{ language.name }}</option>
-              }
-            </select>
-          </label>
+          @if (!isWebImage(row.card)) {
+            <label class="lang-pick">
+              <span>Versions in</span>
+              <select [value]="dialogLang()" (change)="changeDialogLang(value($event))">
+                @for (language of languages; track language.code) {
+                  <option [value]="language.code">{{ language.name }}</option>
+                }
+              </select>
+            </label>
+          }
         </div>
         <div class="stage-images">
           @if (shown?.files; as files) {
@@ -314,7 +332,16 @@
       </div>
 
       <aside class="side" aria-label="Versions">
-        @for (source of sources; track source) {
+        @if (isWebImage(row.card)) {
+          <section class="side-section">
+            <div class="side-head"><h2>Image from the web</h2></div>
+            <p class="hint">
+              This card is the image at its address, printed as it is: it has no other versions. To use another
+              image, remove the card and add the other address.
+            </p>
+          </section>
+        }
+        @for (source of isWebImage(row.card) ? [] : sources; track source) {
           @let list = versionList(row, source);
           @let choices = versionChoices(row, source);
           <section class="side-section">

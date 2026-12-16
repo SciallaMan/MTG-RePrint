@@ -10,6 +10,7 @@ import { Resolver } from '../src/resolver.ts';
 import { Scryfall } from '../src/scryfall.ts';
 import type { ScryfallCard } from '../src/scryfall.ts';
 import { ScryfallImages } from '../src/scryfallimages.ts';
+import { WebImages } from '../src/webimages.ts';
 
 export const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 export const RID = 'A'.repeat(64);
@@ -94,7 +95,8 @@ export async function rig(route: (url: URL) => Response | null): Promise<Rig> {
     fetch: fetchImpl,
     sleep: async () => undefined,
   });
-  return { resolver: new Resolver(new Scryfall(http, cache), new Gatherer(http, cache), new ScryfallImages(http, cache)), cache, urls };
+  const resolver = new Resolver(new Scryfall(http, cache), new Gatherer(http, cache), new ScryfallImages(http, cache), new WebImages(http, cache));
+  return { resolver, cache, urls };
 }
 
 /** Scryfall search answer helper: `prints[lang]` is the list for that language. */

@@ -1,4 +1,14 @@
-import { gathererLinkId, gathererLinkUrl, parseGathererLink } from './links.ts';
+import {
+  gathererLinkId,
+  gathererLinkUrl,
+  imageLinkId,
+  imageLinkName,
+  parseGathererLink,
+  parseImageLink,
+  parseScryfallLink,
+  scryfallLinkId,
+  scryfallLinkUrl,
+} from './links.ts';
 import type { DeckEntry } from './types.ts';
 
 const SECTION_NAMES = new Set([
@@ -8,7 +18,9 @@ const SECTION_NAMES = new Set([
 /**
  * Parse a decklist (Moxfield/Archidekt exports are accepted) into entries. A line may also be the
  * link of a card page on Gatherer ("2 https://gatherer.wizards.com/NEO/it-it/141/..."): the entry
- * is named by the link, and its `printId` is that page (see `gathererLinkId`).
+ * is named by the link, and its `printId` is that page (see `gathererLinkId`). The same for the link
+ * of a card page on Scryfall (`scryfallLinkId`: tokens and other cards Gatherer does not have) and
+ * for the address of an image on the web (`imageLinkId`), named after its file.
  */
 export function parseDecklist(text: string): DeckEntry[] {
   const entries: DeckEntry[] = [];
@@ -29,6 +41,16 @@ export function parseDecklist(text: string): DeckEntry[] {
     const link = parseGathererLink(name);
     if (link) {
       if (qty > 0) entries.push({ qty, name: gathererLinkUrl(link), setCode: null, number: null, printId: gathererLinkId(link) });
+      continue;
+    }
+    const scryfall = parseScryfallLink(name);
+    if (scryfall) {
+      if (qty > 0) entries.push({ qty, name: scryfallLinkUrl(scryfall), setCode: null, number: null, printId: scryfallLinkId(scryfall) });
+      continue;
+    }
+    const image = parseImageLink(name);
+    if (image) {
+      if (qty > 0) entries.push({ qty, name: imageLinkName(image), setCode: null, number: null, printId: imageLinkId(image) });
       continue;
     }
     // a trailing "(SET) 123" or "(SET) #123" (set and number); "*F*" markers are ignored

@@ -11,6 +11,7 @@ import { Http } from '../src/http.ts';
 import { Resolver } from '../src/resolver.ts';
 import { Scryfall, scryfallUrl } from '../src/scryfall.ts';
 import { ScryfallImages, scryfallScans } from '../src/scryfallimages.ts';
+import { WebImages } from '../src/webimages.ts';
 import type { ResolvedCard } from '../src/types.ts';
 import { RID, card, cardData, json, pageFor, png, rig, rscFor, rscText, searchRoute, tempLists } from './helpers.ts';
 
@@ -126,7 +127,7 @@ test('a print found on Gatherer is used again after a restart without reading it
     },
     sleep: async () => undefined,
   });
-  const restarted = new Resolver(new Scryfall(http, cache), new Gatherer(http, cache), new ScryfallImages(http, cache));
+  const restarted = new Resolver(new Scryfall(http, cache), new Gatherer(http, cache), new ScryfallImages(http, cache), new WebImages(http, cache));
   const reused = await restarted.print(ID_OK);
   assert.deepEqual(reused.images?.files, [file]);
   assert.ok(!urls.some((u) => u.includes('gatherer')), 'the page is not read again');

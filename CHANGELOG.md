@@ -2,6 +2,13 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Tokens and cards Gatherer does not have**: paste the address of the card's page on **Scryfall** (`3 https://scryfall.com/card/tmid/9/insect`), in **Add a card** or in the decklist box. It is printed with Scryfall's image, named, saved and written back as a link like a Gatherer link. Its card window lists the other prints with that name on Scryfall, tokens included. **Scryfall ↗** next to **Search on Gatherer** searches Scryfall for the card typed there, tokens included.
+- **Any image from the web**: paste the address of a PNG, JPEG or WebP image (right-click it, "Copy image address") and it is printed as it is, for custom tokens and the like. It is named after its file, downloaded once and kept in the cache. Images over 20 MB and addresses of your own computer or local network are refused.
+
 ## [0.7.0]
 
 ### Changed
